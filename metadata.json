@@ -1,0 +1,6 @@
+{
+  "name": "Blue Rock Reparto",
+  "description": "Plataforma tapatía de reparto de garrafones Blue Rock con rutas en Google Maps, control de cobros y envases, corte de caja y seguimiento en vivo para clientes.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
