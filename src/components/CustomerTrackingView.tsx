@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import L from 'leaflet';
 import {CheckCircle2, Minus, Plus, Search, Truck, XCircle} from 'lucide-react';
 import type {TrackingResponse} from '../types.ts';
+import {apiUrl} from '../utils/api.ts';
 import {formatMXN, formatTime, shiftLabel} from '../utils/format.ts';
 import {createBlueRockTruckIcon, createClientPinIcon} from './mapIcons.ts';
 
@@ -111,7 +112,7 @@ export const CustomerTrackingView: React.FC<CustomerTrackingViewProps> = ({
     if (!code) return;
     setError(null);
     try {
-      const res = await fetch(`/api/tracking/${encodeURIComponent(code)}`);
+      const res = await fetch(apiUrl(`/api/tracking/${encodeURIComponent(code)}`));
       const payload = (await res.json()) as TrackingResponse & {error?: string};
       if (!res.ok) {
         setError(payload.error || 'No pudimos encontrar tu código.');
@@ -136,11 +137,14 @@ export const CustomerTrackingView: React.FC<CustomerTrackingViewProps> = ({
     setSubmitting(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/tracking/${encodeURIComponent(data.client.trackingCode)}/action`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action, qty: orderQty}),
-      });
+      const res = await fetch(
+        apiUrl(`/api/tracking/${encodeURIComponent(data.client.trackingCode)}/action`),
+        {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({action, qty: orderQty}),
+        },
+      );
       const payload = (await res.json()) as TrackingResponse & {error?: string};
       if (!res.ok) {
         setError(payload.error || 'No se pudo enviar tu aviso.');

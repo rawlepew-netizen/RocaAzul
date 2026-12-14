@@ -4,6 +4,7 @@ import {
   Droplets,
   Eye,
   EyeOff,
+  Globe,
   KeyRound,
   Lock,
   MapPin,
@@ -12,6 +13,12 @@ import {
   User,
 } from 'lucide-react';
 import type {AuthStatusResponse, StaffSession} from '../types.ts';
+import {
+  apiUrl,
+  getApiBaseUrl,
+  isCapacitorNativeApp,
+  saveServerUrl,
+} from '../utils/api.ts';
 
 interface StaffAccessGateProps {
   authStatus: AuthStatusResponse | null;
@@ -20,6 +27,7 @@ interface StaffAccessGateProps {
   onOpenMasterDoor: () => void;
   onCloseMasterDoor: () => void;
   revokedNotice?: string | null;
+  onServerUrlSaved?: () => void;
   onAuthenticated: (session: StaffSession) => void;
   onOpenCustomerView: () => void;
 }
@@ -31,9 +39,17 @@ export const StaffAccessGate: React.FC<StaffAccessGateProps> = ({
   onOpenMasterDoor,
   onCloseMasterDoor,
   revokedNotice,
+  onServerUrlSaved,
   onAuthenticated,
   onOpenCustomerView,
 }) => {
+  const isNativeApk = isCapacitorNativeApp();
+  const [configuredServerUrl, setConfiguredServerUrl] = useState(() => getApiBaseUrl());
+  const [serverUrlDraft, setServerUrlDraft] = useState(() => getApiBaseUrl());
+  const [editingServerUrl, setEditingServerUrl] = useState(
+    () => isCapacitorNativeApp() && !getApiBaseUrl(),
+  );
+
   const [mode, setMode] = useState<'owner' | 'driver'>(
     initialBizParam ? 'driver' : 'owner',
   );
@@ -56,6 +72,20 @@ export const StaffAccessGate: React.FC<StaffAccessGateProps> = ({
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const handleSaveServerUrl = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const saved = saveServerUrl(serverUrlDraft);
+    if (!saved) {
+      setError('Pega el link de tu app web (ej. https://tu-app.onrender.com).');
+      return;
+    }
+    setConfiguredServerUrl(saved);
+    setServerUrlDraft(saved);
+    setEditingServerUrl(false);
+    onServerUrlSaved?.();
+  };
 
   // 5-tap secret trigger on droplet logo
   const tapCountRef = useRef(0);
@@ -91,7 +121,7 @@ export const StaffAccessGate: React.FC<StaffAccessGateProps> = ({
     }
     setSubmitting(true);
     try {
-      const res = await fetch('/api/owner/login', {
+      const res = await fetch(apiUrl('/api/owner/login'), {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
@@ -134,7 +164,7 @@ export const StaffAccessGate: React.FC<StaffAccessGateProps> = ({
     }
     setSubmitting(true);
     try {
-      const res = await fetch('/api/driver/login', {
+      const res = await fetch(apiUrl('/api/driver/login'), {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
@@ -185,7 +215,7 @@ export const StaffAccessGate: React.FC<StaffAccessGateProps> = ({
     setSubmitting(true);
     try {
       const endpoint = masterConfigured ? '/api/master/login' : '/api/master/claim';
-      const res = await fetch(endpoint, {
+      const res = await fetch(apiUrl(endpoint), {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({accessKey: masterKey.trim()}),
@@ -343,6 +373,50 @@ export const StaffAccessGate: React.FC<StaffAccessGateProps> = ({
           >
             {revokedNotice}
           </div>
+        )}
+
+        {isNativeApk && editingServerUrl && (
+          <form
+            onSubmit={handleSaveServerUrl}
+            className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-900">
+                <Globe className="h-3.5 w-3.5 text-sky-600" />
+                <span>Conectar con tu servidor</span>
+              </div>
+              {configuredServerUrl && (
+                <button
+                  type="button"
+                  onClick={() => setEditingServerUrl(false)}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-700"
+                >
+                  Cerrar
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-600">
+              Pega el enlace público de tu sistema para sincronizar rutas, cobros y clientes desde este APK.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={serverUrlDraft}
+                onChange={(e) => setServerUrlDraft(e.target.value)}
+                placeholder="https://tu-servidor.com"
+                className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-sky-600 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="min-h-[36px] rounded-xl bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700 shrink-0"
+              >
+                Conectar
+              </button>
+            </div>
+          </form>
         )}
 
         {/* Selector limpio de 2 roles visibles: Dueño | Chalán */}
@@ -513,8 +587,19 @@ export const StaffAccessGate: React.FC<StaffAccessGateProps> = ({
           </form>
         )}
 
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-          <span className="text-xs text-slate-500">¿Eres cliente buscando tu entrega?</span>
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          {isNativeApk ? (
+            <button
+              type="button"
+              onClick={() => setEditingServerUrl((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"
+            >
+              <Globe className="h-3 w-3" />
+              {configuredServerUrl ? 'Cambiar servidor' : 'Configurar servidor'}
+            </button>
+          ) : (
+            <span className="text-xs text-slate-500">¿Eres cliente buscando tu entrega?</span>
+          )}
           <button
             type="button"
             onClick={onOpenCustomerView}

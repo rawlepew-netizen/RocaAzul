@@ -31,6 +31,7 @@ import type {
   TenantPlanType,
   Visit,
 } from './types.ts';
+import {apiUrl} from './utils/api.ts';
 import {getTodayDateStr} from './utils/format.ts';
 
 const CACHE_KEY = 'bluerock_cached_state';
@@ -122,7 +123,7 @@ export default function App() {
 
   const fetchAuthStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/auth/status');
+      const res = await fetch(apiUrl('/api/auth/status'));
       if (res.ok) {
         const data = (await res.json()) as AuthStatusResponse;
         setAuthStatus(data);
@@ -163,7 +164,7 @@ export default function App() {
     if (!staffSession) return;
     setLoading(true);
     try {
-      const res = await fetch('/api/state', {
+      const res = await fetch(apiUrl('/api/state'), {
         headers: {
           Authorization: `Bearer ${staffSession.token}`,
         },
@@ -209,7 +210,7 @@ export default function App() {
 
     const connectSse = async () => {
       try {
-        const ticketRes = await fetch('/api/auth/sse-ticket', {
+        const ticketRes = await fetch(apiUrl('/api/auth/sse-ticket'), {
           method: 'POST',
           headers: {Authorization: `Bearer ${staffSession.token}`},
         });
@@ -221,7 +222,7 @@ export default function App() {
         const {ticket} = (await ticketRes.json()) as {ticket: string};
         if (cancelled || !ticket) return;
 
-        es = new EventSource(`/api/events?ticket=${encodeURIComponent(ticket)}`);
+        es = new EventSource(apiUrl(`/api/events?ticket=${encodeURIComponent(ticket)}`));
         es.onmessage = (event) => {
           try {
             const parsed = JSON.parse(event.data) as AppStateSnapshot;
@@ -260,7 +261,7 @@ export default function App() {
       const remaining: QueuedRequest[] = [];
       for (const item of pendingQueue) {
         try {
-          const res = await fetch(item.url, {
+          const res = await fetch(apiUrl(item.url), {
             method: item.method,
             headers: {
               'Content-Type': 'application/json',
@@ -315,7 +316,7 @@ export default function App() {
       if (init?.body && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
       }
-      const res = await fetch(url, {...init, headers});
+      const res = await fetch(apiUrl(url), {...init, headers});
       if (res.status === 401) {
         const data = (await res.json().catch(() => ({}))) as {error?: string};
         handleRevokeOrLogout(
@@ -976,6 +977,9 @@ export default function App() {
             onOpenMasterDoor={() => setMasterDoorOpen(true)}
             onCloseMasterDoor={() => setMasterDoorOpen(false)}
             revokedNotice={revokedNotice}
+            onServerUrlSaved={() => {
+              void fetchAuthStatus();
+            }}
             onAuthenticated={(session) => {
               setRevokedNotice(null);
               setMasterDoorOpen(false);
